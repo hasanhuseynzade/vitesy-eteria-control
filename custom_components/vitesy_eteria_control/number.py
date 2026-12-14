@@ -27,6 +27,8 @@ class CustomSpeed(EteriaEntity, RestoreNumber):
 
     @property
     def native_value(self):
+        if self.coordinator.data.get("mode") == "custom-e":
+            return int(self.coordinator.data.get("fan", self.coordinator.custom_speed))
         return self.coordinator.custom_speed
 
     async def async_set_native_value(self, value):
@@ -35,4 +37,7 @@ class CustomSpeed(EteriaEntity, RestoreNumber):
             await self.coordinator.command({"mode": "custom-e", "standby": False,
                                             "auto": False, "realtime": True,
                                             "fan": int(value)})
+        self.async_write_ha_state()
+
+    def _handle_coordinator_update(self):
         self.async_write_ha_state()
