@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import DOMAIN
 from .api import set_shadow_state
 
-PLATFORMS = ["fan", "light", "binary_sensor", "select"]
+PLATFORMS = ["fan", "light", "binary_sensor", "select", "sensor"]
 _LOGGER = logging.getLogger(__name__)
 
 class EteriaCoordinator(DataUpdateCoordinator):
@@ -22,10 +22,20 @@ class EteriaCoordinator(DataUpdateCoordinator):
         self.lock = asyncio.Lock()
         self.pending = {}
         self.pending_until = 0
+        self.measurement_refresh = monotonic()
 
     async def _async_update_data(self):
         try:
             async with self.lock:
+                if monotonic() - self.measurement_refresh >= 300:
+                    try:
+                        devices = await self.api.get_all_devices()
+                        fresh = devices.get(self.device.device_id)
+                        if fresh is not None:
+                            self.device = fresh
+                    except Exception:
+                        _LOGGER.warning("Could not refresh Eteria measurements")
+                    self.measurement_refresh = monotonic()
                 cert = await self.api.get_certificate()
                 shadow = await get_shadow(cert, self.device.device_id)
                 reported = dict(shadow["state"]["reported"])
