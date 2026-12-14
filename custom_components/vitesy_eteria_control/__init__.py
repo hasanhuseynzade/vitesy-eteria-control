@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import DOMAIN
 from .api import set_shadow_state
 
-PLATFORMS = ["fan", "light", "binary_sensor", "select", "sensor"]
+PLATFORMS = ["fan", "light", "binary_sensor", "select", "sensor", "number"]
 _LOGGER = logging.getLogger(__name__)
 
 class EteriaCoordinator(DataUpdateCoordinator):
@@ -23,6 +23,7 @@ class EteriaCoordinator(DataUpdateCoordinator):
         self.pending = {}
         self.pending_until = 0
         self.measurement_refresh = monotonic()
+        self.custom_speed = 50
 
     async def _async_update_data(self):
         try:
@@ -46,6 +47,8 @@ class EteriaCoordinator(DataUpdateCoordinator):
                         self.pending = {}
                     else:
                         reported.update(self.pending)
+                if reported.get("mode") == "custom-e" and isinstance(reported.get("fan"), (int, float)):
+                    self.custom_speed = int(reported["fan"])
                 return reported
         except Exception as exc:
             raise UpdateFailed(type(exc).__name__) from exc
