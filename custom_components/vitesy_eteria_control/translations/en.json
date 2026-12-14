@@ -1,0 +1,20 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Vitesy account",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect",
+      "no_devices": "No Eteria devices found"
+    },
+    "abort": {
+      "already_configured": "Account already configured"
+    }
+  }
+}
