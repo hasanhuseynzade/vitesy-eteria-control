@@ -1,7 +1,8 @@
 import secrets
+import json
 from aiovitesy.mqtt import (
     _aws_iot_client, _wait_for_shadow_response, _ShadowRequest,
-    SHADOW_TIMEOUT, meteorjson,
+    SHADOW_TIMEOUT,
 )
 
 async def set_shadow_state(certificate, device_id, state):
@@ -10,7 +11,7 @@ async def set_shadow_state(certificate, device_id, state):
     async with _aws_iot_client(certificate) as client:
         await client.subscribe(f"{topic}/update/accepted")
         await client.subscribe(f"{topic}/update/rejected")
-        await client.publish(f"{topic}/update", payload=meteorjson.dumps(
+        await client.publish(f"{topic}/update", payload=json.dumps(
             {"state": {"desired": state}, "clientToken": token}))
         await _wait_for_shadow_response(client, _ShadowRequest(
             accepted_topic=f"{topic}/update/accepted",
