@@ -2,10 +2,11 @@ from homeassistant.components.fan import FanEntity, FanEntityFeature
 from .entity import EteriaEntity
 from .const import DOMAIN
 
-MODES = {"Auto": "auto-e", "Silence": "silence-e", "Standard": "standard-e",
-         "Performance": "performance-e", "Custom": "custom-e"}
+MODES = {"Off": "off", "Auto": "auto-e", "Silence": "silence-e",
+         "Standard": "standard-e", "Performance": "performance-e",
+         "Custom": "custom-e", "Timer": "schedule"}
 STANDARD = {"mode": "standard-e", "standby": False, "fan": 50,
-            "auto": False, "led_in": 100, "led_out": 100}
+            "auto": False, "led_in": 100, "led_out": 100, "realtime": False}
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(EteriaFan(c) for c in hass.data[DOMAIN][entry.entry_id])
@@ -41,22 +42,33 @@ class EteriaFan(EteriaEntity, FanEntity):
             await self.coordinator.command(dict(STANDARD))
 
     async def async_turn_off(self, **kwargs):
-        await self.coordinator.command({"mode": "off", "standby": True})
+        await self.coordinator.command({"mode": "off", "standby": True, "realtime": False})
 
     async def async_set_percentage(self, percentage):
         if percentage == 0:
             await self.async_turn_off()
         else:
             await self.coordinator.command({"mode": "custom-e", "standby": False,
-                                            "auto": False, "fan": percentage})
+                                            "auto": False, "fan": percentage, "realtime": True})
 
     async def async_set_preset_mode(self, preset_mode):
-        if preset_mode == "Standard":
-            await self.coordinator.command(dict(STANDARD))
-            return
-        # Experimental: speeds and automatic behavior require device validation.
-        speeds = {"Silence": 25, "Performance": 100, "Custom": 50}
-        state = {"mode": MODES[preset_mode], "standby": False, "auto": preset_mode == "Auto"}
-        if preset_mode in speeds:
-            state["fan"] = speeds[preset_mode]
+        data = self.coordinator.data
+        state = {"mode": MODES[preset_mode],
+                 "realtime": preset_mode in ("Custom", "Timer")}
+        if preset_mode == "Off":
+            state["standby"] = True
+        elif preset_mode == "Timer":
+            state.update(standby=bool(data.get("standby", True)), auto=False)
+        else:
+            state.update(standby=False, auto=preset_mode == "Auto")
+        fixed = {"Silence": (25, 100, 0), "Standard": (50, 100, 100),
+                 "Performance": (100, 100, 100)}
+        if preset_mode in fixed:
+            state.update(zip(("fan", "led_in", "led_out"), fixed[preset_mode]))
+        elif preset_mode == "Custom":
+            state.update(fan=int(data.get("fan", 0)) or 50,
+                         led_in=int(data.get("led_in", 0)),
+                         led_out=int(data.get("led_out", 0)))
+        if data.get("utc"):
+            state["utc"] = data["utc"]
         await self.coordinator.command(state)
