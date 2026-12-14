@@ -16,7 +16,7 @@ _LOGGER = logging.getLogger(__name__)
 class EteriaCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, api, device):
         super().__init__(hass, _LOGGER, name="Vitesy Eteria",
-                         update_interval=timedelta(seconds=30))
+                         update_interval=timedelta(seconds=5))
         self.api = api
         self.device = device
         self.lock = asyncio.Lock()
@@ -49,6 +49,7 @@ class EteriaCoordinator(DataUpdateCoordinator):
                         reported.update(self.pending)
                 if reported.get("mode") == "custom-e" and isinstance(reported.get("fan"), (int, float)):
                     self.custom_speed = int(reported["fan"])
+                reported["custom_speed"] = self.custom_speed
                 return reported
         except Exception as exc:
             raise UpdateFailed(type(exc).__name__) from exc
@@ -60,9 +61,9 @@ class EteriaCoordinator(DataUpdateCoordinator):
             expected = dict(state)
             if state.get("standby") is True:
                 expected.update(fan=0, led_in=0, led_out=0)
-            self.pending.update(expected)
-            self.pending_until = monotonic() + 25
-            self.async_set_updated_data({**(self.data or {}), **self.pending})
+            self.pending = expected
+            self.pending_until = monotonic() + 10
+            self.async_set_updated_data({**(self.data or {}), **self.pending, "custom_speed": self.custom_speed})
         await self.async_request_refresh()
 
 async def async_setup_entry(hass, entry):
