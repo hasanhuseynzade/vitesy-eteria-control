@@ -4,10 +4,10 @@ from .entity import EteriaEntity
 
 SENSORS = (
     ("air_quality_score", "Air quality score", None, "%", None),
-    ("carbon_dioxide", "Carbon dioxide", SensorDeviceClass.CO2, "ppm", "co2"),
+    ("carbon_dioxide", "CO2", SensorDeviceClass.CO2, "ppm", "co2"),
     ("humidity", "Humidity", SensorDeviceClass.HUMIDITY, "%", "hum"),
     ("temperature", "Temperature", SensorDeviceClass.TEMPERATURE, "°C", "tmp"),
-    ("volatile_organic_compounds", "Volatile organic compounds parts",
+    ("volatile_organic_compounds", "VOC",
      SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, "ppm", "voc"),
 )
 
