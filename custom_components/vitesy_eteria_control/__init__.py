@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import DOMAIN
 from .api import set_shadow_state
 
-PLATFORMS = ["fan", "light", "binary_sensor"]
+PLATFORMS = ["fan", "light", "binary_sensor", "select"]
 _LOGGER = logging.getLogger(__name__)
 
 class EteriaCoordinator(DataUpdateCoordinator):
