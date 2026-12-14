@@ -18,6 +18,11 @@ async def main():
                 continue
             print("Model:", device.model, "Firmware:", device.firmware_version)
             print("Programs:", json.dumps([{k: p[k] for k in ("id", "name", "mode", "fan", "power") if k in p} for p in device.programs.values()], default=str))
+            voc = device.readings.get("voc")
+            print("VOC reading:", repr(voc))
+            if voc is not None:
+                for field in ("value", "unit", "units", "unit_of_measurement", "name", "type"):
+                    print("VOC", field + ":", getattr(voc, field, None))
             certificate = await api.get_certificate()
             shadow = await get_shadow(certificate, device.device_id)
             state = shadow.get("state", {})
