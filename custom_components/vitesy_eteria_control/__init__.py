@@ -6,6 +6,7 @@ from aiovitesy.api import VitesyApi
 from aiovitesy.mqtt import get_shadow
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from .const import DOMAIN
 from .api import set_shadow_state
@@ -24,6 +25,32 @@ class EteriaCoordinator(DataUpdateCoordinator):
         self.pending_until = 0
         self.measurement_refresh = monotonic()
         self.custom_speed = 50
+        self.last_mode = "standard-e"
+        self.last_custom = {"fan": 50, "led_in": 100, "led_out": 100}
+        self.mode_store = Store(hass, 1, f"{DOMAIN}.{device.device_id}.last_mode")
+
+    async def async_restore_mode(self):
+        saved = await self.mode_store.async_load() or {}
+        self.last_mode = saved.get("mode", self.last_mode)
+        self.last_custom.update(saved.get("custom", {}))
+        self.custom_speed = self.last_custom["fan"]
+
+    def remember_mode(self, state):
+        mode = state.get("mode")
+        if state.get("standby") is not False or mode not in (
+            "auto-e", "silence-e", "standard-e", "performance-e", "custom-e"
+        ):
+            return
+        previous = (self.last_mode, dict(self.last_custom))
+        self.last_mode = mode
+        if mode == "custom-e":
+            for key in self.last_custom:
+                if isinstance(state.get(key), (int, float)):
+                    self.last_custom[key] = int(state[key])
+        if previous != (self.last_mode, self.last_custom):
+            self.mode_store.async_delay_save(
+                lambda: {"mode": self.last_mode, "custom": dict(self.last_custom)}, 1
+            )
 
     async def _async_update_data(self):
         try:
@@ -49,6 +76,7 @@ class EteriaCoordinator(DataUpdateCoordinator):
                         reported.update(self.pending)
                 if reported.get("mode") == "custom-e" and isinstance(reported.get("fan"), (int, float)):
                     self.custom_speed = int(reported["fan"])
+                self.remember_mode(reported)
                 reported["custom_speed"] = self.custom_speed
                 return reported
         except Exception as exc:
@@ -63,7 +91,9 @@ class EteriaCoordinator(DataUpdateCoordinator):
                 expected.update(fan=0, led_in=0, led_out=0)
             self.pending = expected
             self.pending_until = monotonic() + 10
-            self.async_set_updated_data({**(self.data or {}), **self.pending, "custom_speed": self.custom_speed})
+            updated = {**(self.data or {}), **self.pending, "custom_speed": self.custom_speed}
+            self.remember_mode(updated)
+            self.async_set_updated_data(updated)
         await self.async_request_refresh()
 
 async def async_setup_entry(hass, entry):
@@ -78,6 +108,7 @@ async def async_setup_entry(hass, entry):
         if not coordinators:
             raise ConfigEntryNotReady("No Eteria devices")
         for coordinator in coordinators:
+            await coordinator.async_restore_mode()
             await coordinator.async_config_entry_first_refresh()
     except Exception as exc:
         raise ConfigEntryNotReady(type(exc).__name__) from exc
