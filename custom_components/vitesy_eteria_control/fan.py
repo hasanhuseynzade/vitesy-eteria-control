@@ -15,7 +15,7 @@ class EteriaFan(EteriaEntity, FanEntity):
     _attr_name = None
     _attr_supported_features = (FanEntityFeature.SET_SPEED | FanEntityFeature.PRESET_MODE |
                                 FanEntityFeature.TURN_ON | FanEntityFeature.TURN_OFF)
-    _attr_preset_modes = ["auto"]
+    _attr_preset_modes = ["auto", "silence", "standard", "performance", "custom"]
     _attr_speed_count = 100
 
     def __init__(self, coordinator):
@@ -31,7 +31,11 @@ class EteriaFan(EteriaEntity, FanEntity):
 
     @property
     def preset_mode(self):
-        return "auto" if self.is_on and self.coordinator.data.get("mode") == "auto-e" else None
+        if not self.is_on:
+            return None
+        mode = self.coordinator.data.get("mode")
+        return next((name.lower() for name, value in MODES.items()
+                     if value == mode and name != "Off"), None)
 
     async def async_turn_on(self, percentage=None, preset_mode=None, **kwargs):
         if preset_mode is not None:
@@ -53,8 +57,7 @@ class EteriaFan(EteriaEntity, FanEntity):
                                             "auto": False, "fan": percentage, "realtime": True})
 
     async def async_set_preset_mode(self, preset_mode):
-        if preset_mode == "auto":
-            preset_mode = "Auto"
+        preset_mode = preset_mode.capitalize()
         data = self.coordinator.data
         state = {"mode": MODES[preset_mode],
                  "realtime": preset_mode == "Custom"}
