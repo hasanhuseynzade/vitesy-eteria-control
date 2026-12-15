@@ -9,13 +9,14 @@ STANDARD = {"mode": "standard-e", "standby": False, "fan": 50,
             "auto": False, "led_in": 100, "led_out": 100, "realtime": False}
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities(EteriaFan(c) for c in hass.data[DOMAIN][entry.entry_id])
+    async_add_entities(entity for c in hass.data[DOMAIN][entry.entry_id]
+                       for entity in (EteriaFan(c), EteriaHomeKitFan(c)))
 
 class EteriaFan(EteriaEntity, FanEntity):
     _attr_name = None
     _attr_supported_features = (FanEntityFeature.SET_SPEED | FanEntityFeature.PRESET_MODE |
                                 FanEntityFeature.TURN_ON | FanEntityFeature.TURN_OFF)
-    _attr_preset_modes = ["auto"]  # Manual modes remain available through the Mode select entity.
+    _attr_preset_modes = ["auto", "silence", "standard", "performance", "custom"]
     _attr_speed_count = 100
 
     def __init__(self, coordinator):
@@ -34,7 +35,8 @@ class EteriaFan(EteriaEntity, FanEntity):
         if not self.is_on:
             return None
         mode = self.coordinator.data.get("mode")
-        return "auto" if mode == "auto-e" else None
+        return next((name.lower() for name, value in MODES.items()
+                     if value == mode and name != "Off"), None)
 
     async def async_turn_on(self, percentage=None, preset_mode=None, **kwargs):
         if preset_mode is not None:
@@ -87,3 +89,17 @@ class EteriaFan(EteriaEntity, FanEntity):
         if data.get("utc"):
             state["utc"] = data["utc"]
         await self.coordinator.command(state)
+
+
+class EteriaHomeKitFan(EteriaFan):
+    """Optional HomeKit-specific control with a single automatic preset."""
+    _attr_name = "HomeKit"
+    _attr_entity_registry_enabled_default = False
+    _attr_preset_modes = ["auto"]
+
+    def __init__(self, coordinator):
+        EteriaEntity.__init__(self, coordinator, "fan_homekit")
+
+    @property
+    def preset_mode(self):
+        return "auto" if super().preset_mode == "auto" else None
