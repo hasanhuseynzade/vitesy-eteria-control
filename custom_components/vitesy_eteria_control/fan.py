@@ -43,7 +43,19 @@ class EteriaFan(EteriaEntity, FanEntity):
         elif percentage is not None:
             await self.async_set_percentage(percentage)
         else:
-            await self.coordinator.command(dict(STANDARD))
+            if self.is_on:
+                return
+            mode = self.coordinator.last_mode
+            if mode == "custom-e":
+                settings = dict(self.coordinator.last_custom)
+                self.coordinator.custom_speed = settings["fan"]
+                await self.coordinator.command({**settings, "mode": mode,
+                                                "standby": False, "auto": False,
+                                                "realtime": True})
+            else:
+                name = next((name for name, value in MODES.items()
+                             if value == mode and name != "Off"), "Standard")
+                await self.async_set_preset_mode(name)
 
     async def async_turn_off(self, **kwargs):
         await self.coordinator.command({"mode": "off", "standby": True, "realtime": False})
