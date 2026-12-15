@@ -1,7 +1,7 @@
 {
   "domain": "vitesy_eteria_control",
   "name": "Vitesy Eteria Control",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "config_flow": true,
   "documentation": "https://github.com/hasanhuseynzade/vitesy-eteria-control",
   "issue_tracker": "https://github.com/hasanhuseynzade/vitesy-eteria-control/issues",
