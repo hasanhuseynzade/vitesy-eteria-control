@@ -17,13 +17,17 @@ _LOGGER = logging.getLogger(__name__)
 class EteriaCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, api, device):
         super().__init__(hass, _LOGGER, name="Vitesy Eteria",
-                         update_interval=timedelta(seconds=5))
+                         update_interval=timedelta(minutes=5))
         self.api = api
         self.device = device
         self.lock = asyncio.Lock()
         self.pending = {}
         self.pending_until = 0
         self.measurement_refresh = monotonic()
+        self.certificate = None
+        self.certificate_until = 0
+        self.retry_until = 0
+        self.retry_delay = 300
         self.custom_speed = 50
         self.last_mode = "standard-e"
         self.last_custom = {"fan": 50, "led_in": 100, "led_out": 100}
@@ -52,19 +56,34 @@ class EteriaCoordinator(DataUpdateCoordinator):
                 lambda: {"mode": self.last_mode, "custom": dict(self.last_custom)}, 1
             )
 
+    async def async_certificate(self):
+        if self.certificate is None or monotonic() >= self.certificate_until:
+            self.certificate = await self.api.get_certificate()
+            self.certificate_until = monotonic() + 3600
+        return self.certificate
+
+    def defer_requests(self, exc):
+        self.retry_until = monotonic() + self.retry_delay
+        self.retry_delay = min(self.retry_delay * 2, 3600)
+        self.certificate = None
+        _LOGGER.warning("Vitesy request failed (%s); retry deferred", type(exc).__name__)
+
     async def _async_update_data(self):
         try:
             async with self.lock:
-                if monotonic() - self.measurement_refresh >= 300:
+                if monotonic() < self.retry_until:
+                    raise UpdateFailed("Vitesy retry cooldown")
+                if monotonic() - self.measurement_refresh >= 600:
                     try:
                         devices = await self.api.get_all_devices()
                         fresh = devices.get(self.device.device_id)
                         if fresh is not None:
                             self.device = fresh
-                    except Exception:
-                        _LOGGER.warning("Could not refresh Eteria measurements")
+                    except Exception as exc:
+                        self.defer_requests(exc)
+                        raise UpdateFailed(type(exc).__name__) from exc
                     self.measurement_refresh = monotonic()
-                cert = await self.api.get_certificate()
+                cert = await self.async_certificate()
                 shadow = await get_shadow(cert, self.device.device_id)
                 reported = dict(shadow["state"]["reported"])
                 if self.pending:
@@ -78,14 +97,24 @@ class EteriaCoordinator(DataUpdateCoordinator):
                     self.custom_speed = int(reported["fan"])
                 self.remember_mode(reported)
                 reported["custom_speed"] = self.custom_speed
+                self.retry_delay = 300
                 return reported
+        except UpdateFailed:
+            raise
         except Exception as exc:
+            self.defer_requests(exc)
             raise UpdateFailed(type(exc).__name__) from exc
 
     async def command(self, state):
         async with self.lock:
-            cert = await self.api.get_certificate()
-            await set_shadow_state(cert, self.device.device_id, state)
+            if monotonic() < self.retry_until:
+                raise UpdateFailed("Vitesy retry cooldown")
+            try:
+                cert = await self.async_certificate()
+                await set_shadow_state(cert, self.device.device_id, state)
+            except Exception as exc:
+                self.defer_requests(exc)
+                raise
             expected = dict(state)
             if state.get("standby") is True:
                 expected.update(fan=0, led_in=0, led_out=0)
